@@ -1,0 +1,27 @@
+[package]
+version = "0.1.0"
+name = "zns-program"
+edition = "2021"
+
+[dependencies]
+# --- Core SP1 SDK ---
+sp1-zkvm = "6.3.1"
+
+# --- Shared Protocol Logic (structs, hashing, SMT, signed messages) ---
+zns-core = { path = "../zns-core" }
+
+# --- Data Serialization ---
+serde = { version = "1.0", features = ["derive"] }
+
+# --- Smart Contract ABI ---
+alloy-sol-types = { version = "1.6.1", default-features = false }
+
+# --- Cryptography (Optimized for ZKVM) ---
+ed25519-dalek = { version = "2", default-features = false }
+
+[features]
+default = []
+# Builds a testnet circuit: `tzNS:` signed-message prefix and testnet Unified
+# Addresses. Produces a distinct vKey, so testnet proofs are not interchangeable
+# with mainnet ones.
+testnet = ["zns-core/testnet"]

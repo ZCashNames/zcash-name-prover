@@ -1,0 +1,41 @@
+# IDE
+.idea
+.claude
+CLAUDE.md
+
+# Cargo build
+**/target
+
+# Cargo config
+.cargo
+
+# Profile-guided optimization
+/tmp
+pgo-data.profdata
+
+# MacOS nuisances
+.DS_Store
+
+# Proofs
+**/proof-with-pis.json
+**/proof-with-io.json
+
+# Prover run artefacts. `fixtures/1_batch.json` is a committed, deterministic example
+# batch (see the README) - everything else in that directory is output from a local run:
+# logs append across reruns, and the proof/public-value blobs are specific to one build's
+# vKey, so a stale committed copy would mislead anyone trying to verify against it.
+fixtures/*_debug.log
+fixtures/*_error.txt
+fixtures/*_proof.bin
+fixtures/*_public_values.bin
+fixtures/*_result.json
+fixtures/*_evm_tx*
+fixtures/*_receipt.json
+
+# Python bytecode from running the reference implementation
+__pycache__/
+*.pyc
+
+# Env
+.env
+
