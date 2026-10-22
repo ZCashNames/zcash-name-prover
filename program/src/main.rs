@@ -7,8 +7,8 @@ use alloy_sol_types::{sol, SolValue};
 use ed25519_dalek::VerifyingKey;
 
 use zns_core::{
-    hash_leaf, is_address_valid, is_domain_valid, is_signature_valid, signing_message,
-    verify_and_apply, BatchPayload, Hash, Op,
+    hash_leaf, is_address_valid, is_blocking_record_valid, is_domain_valid, is_signature_valid,
+    signing_message, verify_and_apply, BatchPayload, Hash, Op, Terminal,
 };
 
 sol! {
@@ -68,10 +68,19 @@ pub fn main() {
         );
 
         // 2. INPUT DATA VALIDATION
-        assert!(
-            is_domain_valid(&tx.domain_name),
-            "CRITICAL: Domain name '{}' failed validation rules", tx.domain_name
-        );
+        //
+        // Only REG validates the domain string: it is the one operation that introduces a
+        // domain into the tree. For every other operation the domain is pinned by the
+        // Merkle proof — the leaf commits the domain and the path key is derived from it,
+        // so a provable non-REG can only name a domain some earlier REG already validated.
+        // This is the same induction `Op::binds_target_address` relies on for the address,
+        // and it holds for the same reason: the genesis root is the empty tree.
+        if op == Op::Reg {
+            assert!(
+                is_domain_valid(&tx.domain_name),
+                "CRITICAL: Domain name '{}' failed validation rules", tx.domain_name
+            );
+        }
         // Only operations that carry an address need to validate it; for the rest the
         // leaf pins it to a previously validated value. See `Op::binds_target_address`.
         if op.binds_target_address() {
@@ -214,6 +223,18 @@ pub fn main() {
                 (Some(old_leaf), new_leaf)
             },
         };
+
+        // A blocking record is the one input here that nobody signs, and its domain decides
+        // where the split puts the blocking leaf. Its preimage is checked against the leaf
+        // only by hash, and the leaf hash does not delimit its fields, so the record must be
+        // cut the one way a real leaf is. See `zns_core::is_blocking_record_valid`.
+        if let Terminal::Blocked { record } = &tx.proof.terminal {
+            assert!(
+                is_blocking_record_valid(record),
+                "CRITICAL: Blocking record '{}' for domain '{}' is not a valid leaf preimage",
+                record.domain, tx.domain_name
+            );
+        }
 
         let (calc_root, next_root) =
             verify_and_apply(&tx.domain_name, &tx.proof, expected_old_leaf, new_leaf);

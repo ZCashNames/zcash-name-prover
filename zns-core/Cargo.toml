@@ -22,7 +22,7 @@ ed25519-dalek = { version = "2", default-features = false, optional = true }
 
 # --- Optional: ZCash address validation (guest only, no_std compatible) ---
 zcash_address = { version = "0.13.0", default-features = false, optional = true }
-zcash_protocol = { version = "0.10.1", default-features = false, optional = true }
+zcash_protocol = { version = "0.10.6", default-features = false, optional = true }
 
 [dev-dependencies]
 # Parsing the address corpus fixture in tests only; never compiled into the guest.

@@ -5,7 +5,7 @@ edition = "2021"
 
 [dependencies]
 # --- Core SP1 SDK ---
-sp1-sdk = { version = "6.3.1", features = ["network"] }
+sp1-sdk = { version = "6.9.0", features = ["network"] }
 
 # --- Shared Protocol Logic (structs, hashing, SMT, signed messages) ---
 # reference-tree gives the fixture generator an in-memory canonical tree to build
@@ -19,13 +19,13 @@ serde_json = "1.0"
 # --- Fixture generation (signing keys and valid mainnet Unified Addresses) ---
 ed25519-dalek = "2"
 zcash_address = "0.13.0"
-zcash_protocol = "0.10.1"
-# Derives a genuine Ironwood receiver payload so fixture addresses satisfy the
+zcash_protocol = "0.10.6"
+# Derives a genuine Orchard receiver payload so fixture addresses satisfy the
 # scanner's curve-point check, not just the circuit's structural one. Host-side only.
-orchard = "0.15"
+orchard = "0.16"
 
 # --- Smart Contract Integration ---
-alloy-sol-types = "1.6.1"
+alloy-sol-types = "1.7.3"
 hex = "0.4"
 
 # --- CLI & Async Runtime ---
@@ -49,4 +49,4 @@ default = []
 testnet = ["zns-core/testnet"]
 
 [build-dependencies]
-sp1-build = { version = "6.3.1" }
+sp1-build = { version = "6.9.0" }

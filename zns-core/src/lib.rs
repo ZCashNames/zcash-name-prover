@@ -393,6 +393,36 @@ pub fn is_address_valid(address: &str) -> bool {
     }
 }
 
+/// Whether a `Terminal::Blocked` record can be the preimage of a leaf in the tree.
+///
+/// [`hash_leaf`] concatenates `domain ‖ pubkey ‖ target_address` with no length prefixes,
+/// so the bytes of one leaf can be cut into more than one record. Shift the boundary
+/// between the domain and the pubkey — and with it the one between the pubkey and the
+/// address — and the leaf hash stays the same while `record.domain`, and so the blocking
+/// key, changes. That reopens the attack the full record exists to close
+/// (`docs/compact-smt.md` §5.3): the prover picks the divergence bit, strands the blocking
+/// domain's leaf off its own path, and can then prove that domain absent and register it
+/// again.
+///
+/// Every leaf in the tree carries a valid domain (REG validates it) and a valid target
+/// address (REG, UPD and BUY validate it; CHG, LST and ULT carry it over). Requiring the
+/// same of the record leaves one way to cut the preimage, and each check alone does:
+///
+/// * The domain: no allowed zone is a prefix of another, so moving the cut either way
+///   leaves the zone not allowed, or the domain without its one dot.
+/// * The address, independently of the zone list: a Unified Address has no fixed length
+///   (it may carry other receivers besides the Orchard one), but Bech32m ends its
+///   human-readable part at the *last* `1`, and `1` is not in the data alphabet. Moving
+///   the cut puts bytes in front of the address, which then belong to its human-readable
+///   part (the wrong network), or cuts into or past that part. Either is refused.
+///
+/// The address check is the full decode, F4Jumble included, which has no SP1 precompile;
+/// it runs only for a REG whose path ends at another domain's leaf.
+#[cfg(feature = "validation")]
+pub fn is_blocking_record_valid(record: &LeafRecord) -> bool {
+    is_domain_valid(&record.domain) && is_address_valid(&record.target_address)
+}
+
 // ---------------------------------------------------------------------------
 // Byte helpers
 // ---------------------------------------------------------------------------
@@ -697,6 +727,95 @@ mod address_policy_tests {
             NetworkType::Main
         };
         assert!(!is_address_valid(&ua(vec![orchard(7)], other)));
+    }
+
+    // -- Blocking records ---------------------------------------------------
+
+    const DOMAIN: &str = "alice.zcash";
+
+    /// The shortest address (Orchard only) and a longer one.
+    fn real_addresses() -> [String; 2] {
+        [
+            ua(vec![orchard(1)], EXPECTED_NETWORK),
+            ua(
+                vec![orchard(2), Receiver::Sapling([3u8; 43]), Receiver::P2pkh([4u8; 20])],
+                EXPECTED_NETWORK,
+            ),
+        ]
+    }
+
+    /// The leaf preimage concatenates variable-length fields, so a real leaf's bytes can be
+    /// re-cut into another record with the same hash but a different domain — and so a
+    /// different blocking key. The guard must accept the real cut and refuse the other.
+    #[test]
+    fn a_recut_blocking_record_hashes_the_same_but_is_refused() {
+        for ours in real_addresses() {
+            let mut pubkey = [7u8; 32];
+            // An ASCII last byte, so the address side of the re-cut is still valid UTF-8.
+            pubkey[31] = b'q';
+            let real = LeafRecord {
+                domain: DOMAIN.into(),
+                pubkey,
+                target_address: ours.clone(),
+                price: 0,
+                nonce: 42,
+            };
+
+            // The domain's last byte moves into the pubkey, the pubkey's last into the
+            // address.
+            let mut recut_pubkey = [0u8; 32];
+            recut_pubkey[0] = *DOMAIN.as_bytes().last().unwrap();
+            recut_pubkey[1..].copy_from_slice(&pubkey[..31]);
+            let recut = LeafRecord {
+                domain: DOMAIN[..DOMAIN.len() - 1].into(),
+                pubkey: recut_pubkey,
+                target_address: format!("q{ours}"),
+                price: 0,
+                nonce: 42,
+            };
+
+            assert_eq!(recut.leaf(), real.leaf(), "the re-cut must be the same preimage");
+            assert_ne!(key_of(&recut.domain), key_of(&real.domain), "yet name another key");
+            assert!(is_blocking_record_valid(&real));
+            assert!(!is_blocking_record_valid(&recut));
+        }
+    }
+
+    /// The address alone pins the cut, whatever the zone list: no bytes can be moved onto
+    /// the front of a valid address, nor any taken off it, and leave it valid. The moved
+    /// bytes include Bech32 characters, `1` and the letters of the human-readable parts.
+    #[test]
+    fn a_unified_address_cannot_be_recut() {
+        for ours in real_addresses() {
+            assert!(is_address_valid(&ours));
+            for k in 1..=12 {
+                for moved in ["q", "u", "1", "u1", "t", "test", "0", "-"] {
+                    let moved: String = moved.repeat(k).chars().take(k).collect();
+                    let longer = format!("{moved}{ours}");
+                    assert!(!is_address_valid(&longer), "{longer} must be refused");
+                }
+                let shorter = &ours[k..];
+                assert!(!is_address_valid(shorter), "{shorter} must be refused");
+            }
+        }
+    }
+
+    /// A record cut the real way passes, in every zone and whatever receivers its address
+    /// carries besides the Orchard one.
+    #[test]
+    fn real_blocking_records_are_accepted() {
+        for target_address in real_addresses() {
+            for domain in ALLOWED_ZONES.map(|zone| format!("a-1.{zone}")) {
+                let record = LeafRecord {
+                    domain,
+                    pubkey: [9u8; 32],
+                    target_address: target_address.clone(),
+                    price: 5,
+                    nonce: 6,
+                };
+                assert!(is_blocking_record_valid(&record), "{record:?}");
+            }
+        }
     }
 }
 

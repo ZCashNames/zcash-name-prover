@@ -69,8 +69,8 @@ The zNS Prover operates in tandem with the **EVM anchor contract**:
 
 ### Proving Open-Source Immutability (Reproducible Builds)
 - Anyone can audit and verify that the registrar is running the exact, untampered open-source code from this repository.
-- By running a deterministic Docker build (`cargo prove build --docker`), SP1 compiles the Rust guest code inside a standardized environment, producing an identical RISC-V ELF binary and `vKey` anywhere.
-- Comparing your locally compiled `vKey` with the `programVKey` registered in the anchor contract mathematically proves that the deployed, active prover on the registrar side corresponds 1:1 with this open-source code.
+- By running a deterministic Docker build (`cargo prove build --docker --tag v6.9.0`), SP1 compiles the Rust guest code inside a standardized environment, producing an identical RISC-V ELF binary and `vKey` anywhere. The steps, and why both the Docker image and its tag matter, are in [Verifying the vKey](#verifying-the-vkey).
+- Comparing your locally compiled `vKey` with the `programVkey()` registered in the anchor contract mathematically proves that the deployed, active prover on the registrar side corresponds 1:1 with this open-source code.
 
 ---
 
@@ -175,6 +175,7 @@ signature produced against a testnet deployment can never be replayed onto mainn
 ### Requirements
 - **Rust toolchain** (compatible with SP1)
 - **SP1 toolchain (`sp1up`)** installed
+- **Docker**, or Podman with a `docker` alias, to reproduce the `vKey` (see below)
 
 ### Building the Guest Program
 To compile the zkVM guest program into ELF format, navigate to the `program` directory:
@@ -186,15 +187,72 @@ cargo prove build
 For deterministic/reproducible builds using Docker (to verify `vKey` matching):
 ```bash
 cd program
-cargo prove build --docker
+cargo prove build --docker --tag v6.9.0
 ```
 
 > [!NOTE]
 > The guest ELF — and therefore the `vKey` — is compiled by the SP1 `succinct`
 > toolchain installed by `sp1up`, **not** by the toolchain named in `/rust-toolchain`
 > (which governs only the host `script` build). `vKey` reproducibility depends on the
-> SP1 toolchain version, the committed `Cargo.lock`, and the guest source. Use
-> `--docker` to pin all of them at once.
+> SP1 toolchain version, the committed `Cargo.lock`, the guest source, and the path of
+> the cargo home the guest's dependencies are built from. Use `--docker` with `--tag` to
+> pin all of them at once.
+
+### Verifying the vKey
+
+Build the guest in SP1's Docker image from the commit you want to check, then print its
+`vKey`:
+
+```bash
+git checkout <commit>          # a commit from the table below
+cd program
+cargo prove build --docker --tag v6.9.0
+cargo prove vkey --elf ../target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/zns-program
+```
+
+`cargo prove vkey` prints `Verification Key Hash:` and the `vKey`. For a testnet build, add
+`--features testnet` to the build; it gives a different `vKey`.
+
+| Source | `vKey` (mainnet) | On the anchor contract |
+|:---|:---|:---|
+| `v0.1.0` (`df11163`) | `0x0089b8c7d1d4396182af2af4ad425619b531edfbd97980b6d6df3bf0ad271575` | `programVkey()` of the first anchor contract, `0x6c01003716b0a74933325be1baf34fe34cf3e0d3`. Built natively, so it needs the steps below |
+| `v0.2.0` | `0x0066755baccefa6f5f7d17539842371b3880236a96980b276fd5b701e060a953` | `programVkey()` in epoch 1 of the redeployed anchor contract |
+
+Compare with the anchor contract on BNB Smart Chain (its address is in the
+[zNS documentation](https://docs.zcashnames.co)):
+
+- `programVkey()` (selector `0x09665ee7`): the `vKey` in force now.
+- `pendingRulesVkey()` (selector `0x78aa4dbf`): the `vKey` of a proposed rules change, or zero
+  when there is none. A rules change is timelocked, and `rulesChangeActivatesAt()` says
+  when it can take effect. Check the new `vKey` before then.
+
+```bash
+curl -s -X POST https://bsc-dataseed.bnbchain.org -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"<anchor contract address>","data":"0x09665ee7"},"latest"]}'
+```
+
+**Why the Docker image.** The guest ELF contains the absolute paths of the crates it was
+compiled from: panic locations in `sp1-zkvm`, `embedded-alloc`, `bech32`, `bs58`,
+`blake2b_simd`, `f4jumble`, `zcash_address` and the patched `curve25519-dalek`. So the path
+of your cargo home is part of the ELF, and of the `vKey`. The image builds with its cache at
+`/root/.cargo`, the same path on every machine. A `vKey` that differs after a native build
+(`cargo prove build` without `--docker`) is therefore not evidence of a mismatch; rebuild
+with Docker.
+
+**Why `--tag`.** The image carries the guest compiler. Without `--tag`, `cargo prove` uses
+the image matching the `cargo-prove` you have installed, so a different SP1 install can
+bring a different compiler. The tag to use is `v` followed by the `sp1-build` version in
+`Cargo.lock` of the commit you build: `v6.3.1` for `v0.1.0`, `v6.9.0` for `v0.2.0`.
+
+**`v0.1.0`.** This release was built natively, with its cargo home at `/home/alexey/.cargo`,
+and that path is in its ELF. A Docker build of `df11163` (`--tag v6.3.1`) therefore gives
+`0x005bc9d660c28a7b1a565e457a4d3f9192f6fa14462628235a70e58127f1bfca` instead. Built in the
+same image with `CARGO_HOME=/home/alexey/.cargo` inside the container, it gives the
+deployed `0x0089b8c7…` (guest ELF sha256 `28795c7e425e75bc0020c90a2a81061e8ab2287888afade9d9166dfddde97300`):
+the same source and compiler, only the embedded paths differ. `cargo prove build --docker`
+has no option for that, so it takes a `docker` wrapper that adds `-e CARGO_HOME=…` and
+mounts the cargo cache volumes under that path instead of `/root/.cargo`. Later releases
+are built in Docker and need none of this.
 
 ### Running the Prover
 
