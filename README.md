@@ -215,8 +215,8 @@ cargo prove vkey --elf ../target/elf-compilation/docker/riscv64im-succinct-zkvm-
 
 | Source | `vKey` (mainnet) | On the anchor contract |
 |:---|:---|:---|
-| `v0.1.0` (`df11163`) | `0x0089b8c7d1d4396182af2af4ad425619b531edfbd97980b6d6df3bf0ad271575` | `programVkey()` of the first anchor contract, `0x6c01003716b0a74933325be1baf34fe34cf3e0d3`. Built natively, so it needs the steps below |
-| `v0.2.0` (`83bdd7d`) | `0x0066755baccefa6f5f7d17539842371b3880236a96980b276fd5b701e060a953` | `programVkey()` in epoch 1 of the redeployed anchor contract |
+| `v0.1.0` (`df11163`) | `0x0089b8c7d1d4396182af2af4ad425619b531edfbd97980b6d6df3bf0ad271575` | `programVkey()` of the first anchor contract, `0x6c01003716b0a74933325be1baf34fe34cf3e0d3`, which holds the registry up to ZCash height 3,521,332 (12 batches) and is no longer updated since 2026-10-23. Built natively, so it needs the steps below |
+| `v0.2.0` (`83bdd7d`) | `0x0066755baccefa6f5f7d17539842371b3880236a96980b276fd5b701e060a953` | `programVkey()` in epoch 1 of the anchor contract `0x9b590c126961547a15225e3b63c9a08a37e5c593`, deployed 2026-10-23 |
 
 The testnet build of `v0.2.0` (`--features testnet`) gives
 `0x00be5a0259c82c93a7b9013193bd0669ac436886286a8829d3eaa91dd81a38a2`.
