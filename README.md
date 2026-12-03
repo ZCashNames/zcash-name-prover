@@ -105,8 +105,9 @@ on byte-for-byte lives in **`zns-core`** — the batch structures, the exact byt
 get signed for each operation, the leaf and node hash functions, and the Merkle path
 traversal order. It was previously duplicated between the guest and the runner.
 
-`zns-core` ships golden-vector tests covering the leaf hash, the empty-subtree
-ladder, the path bit-ordering and all six signed-message formats. **A host
+`zns-core` ships golden-vector tests covering the leaf hash, the empty-tree root,
+the key derivation and path bit-ordering, the roots of a reference registration
+sequence and all six signed-message formats. **A host
 implementation should reproduce every one of those values.** If it cannot, the two
 sides disagree and proofs will not verify:
 
